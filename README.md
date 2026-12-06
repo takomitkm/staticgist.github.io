@@ -1,7 +1,4 @@
-blog
-====
-
-simple blog
+fork cuz i was banned by gh api limit.
 
 
 你需要重构 takomitkm/yetone.github.io，将当前浏览器端动态请求 GitHub Gist REST API 的架构，改为 GitHub Actions 构建时获取公开 Gist、生成静态数据，然后部署到 GitHub Pages。
