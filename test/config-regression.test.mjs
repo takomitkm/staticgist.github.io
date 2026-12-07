@@ -21,6 +21,28 @@ test('config: site.config.json 合法且可配置 owner', () => {
   assert.ok(cfg.maxContentBytes >= 1);
 });
 
+test('config: gistOwner 默认跟随仓库归属（哨兵值）', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'site.config.json'), 'utf8'));
+  assert.equal(cfg.gistOwner, '__repository_owner__', '默认应为仓库归属哨兵');
+});
+
+test('config: resolveGistOwner 解析优先级', async () => {
+  const { resolveGistOwner } = await import('../scripts/build-gists.mjs');
+  // 显式配置 > 环境变量 > 默认 yetone
+  assert.equal(resolveGistOwner('alice', 'bob'), 'alice');
+  assert.equal(resolveGistOwner('__repository_owner__', 'bob'), 'bob');
+  assert.equal(resolveGistOwner('__repository_owner__', 'alice'), 'alice');
+  assert.equal(resolveGistOwner('__repository_owner__', '__repository_owner__'), 'yetone');
+  assert.equal(resolveGistOwner('__repository_owner__', undefined), 'yetone');
+  assert.equal(resolveGistOwner('', 'bob'), 'bob');
+});
+
+test('config: workflow 注入 GIST_OWNER = 仓库归属（fork 无需改配置）', () => {
+  const workflow = fs.readFileSync(path.join(repoRoot, '.github/workflows/deploy.yml'), 'utf8');
+  assert.ok(/GIST_OWNER:\s*\$\{\{\s*github\.repository_owner\s*\}\}/.test(workflow),
+    'workflow 应注入 GIST_OWNER 为 github.repository_owner');
+});
+
 test('config: 未在 JS/workflow 中重复硬编码用户名（只用 site.config.json）', () => {
   // build-gists.mjs 读取配置，不硬编码 yetone；app.js 从 gists.json.owner 取
   const buildJs = fs.readFileSync(path.join(repoRoot, 'scripts/build-gists.mjs'), 'utf8');

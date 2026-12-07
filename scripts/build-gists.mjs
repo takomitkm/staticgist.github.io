@@ -39,7 +39,10 @@ export function parseArgs(argv) {
 
 // ---------- 配置 ----------
 export const DEFAULT_CONFIG = {
-  gistOwner: 'yetone',
+  // 哨兵值：表示「使用仓库归属」（GIST_OWNER 环境变量，由 workflow 注入
+  // ${{ github.repository_owner }}）。fork 后自动跟随 fork 者的用户名，
+  // fork 用户无需改任何配置。若环境变量也未设置，回退 yetone。
+  gistOwner: '__repository_owner__',
   gistFilename: '!.md',
   postsPerPage: 20,
   requestConcurrency: 4,
@@ -48,7 +51,19 @@ export const DEFAULT_CONFIG = {
   maxContentBytes: 1048576
 };
 
-export function loadConfig(configPath) {  const abs = path.isAbsolute(configPath) ? configPath : path.resolve(repoRoot, configPath);
+// 解析最终 gistOwner：显式配置（非哨兵） > GIST_OWNER 环境变量 > yetone
+export function resolveGistOwner(configured, envOwner) {
+  if (typeof configured === 'string' && configured && configured !== '__repository_owner__') {
+    return configured;
+  }
+  if (typeof envOwner === 'string' && envOwner && envOwner !== '__repository_owner__') {
+    return envOwner;
+  }
+  return 'yetone';
+}
+
+export function loadConfig(configPath, envOwner) {
+  const abs = path.isAbsolute(configPath) ? configPath : path.resolve(repoRoot, configPath);
   if (!fs.existsSync(abs)) {
     throw new Error(`配置文件不存在: ${abs}`);
   }
@@ -59,6 +74,8 @@ export function loadConfig(configPath) {  const abs = path.isAbsolute(configPath
     throw new Error(`配置文件 ${abs} 不是合法 JSON: ${e.message}`);
   }
   const cfg = { ...DEFAULT_CONFIG, ...raw };
+  // 解析最终 gistOwner：显式配置 > GIST_OWNER 环境变量 > yetone
+  cfg.gistOwner = resolveGistOwner(cfg.gistOwner, envOwner);
   const errors = [];
   if (typeof cfg.gistOwner !== 'string' || !cfg.gistOwner.trim()) {
     errors.push('gistOwner 必须是非空字符串');
@@ -204,7 +221,8 @@ export async function downloadAll(items, worker, concurrency) {
 // ---------- 主流程 ----------
 export async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const cfg = loadConfig(args.config);
+  // GIST_OWNER 环境变量由 workflow 注入 ${{ github.repository_owner }}（仓库归属）
+  const cfg = loadConfig(args.config, process.env.GIST_OWNER);
 
   console.log(`[build-gists] 拉取 @${cfg.gistOwner} 的公开 Gist 列表...`);
   const gists = await fetchGistList(cfg.gistOwner, cfg);

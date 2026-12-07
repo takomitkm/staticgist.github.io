@@ -37,6 +37,10 @@ jobs:
       - name: Install
         run: npm ci
       - name: Build Gist snapshot
+        # GIST_OWNER = 仓库归属：fork 后自动跟随 fork 者用户名，fork 用户无需改配置。
+        # 构建阶段获取公开 Gist，匿名、零 token。
+        env:
+          GIST_OWNER: ${{ github.repository_owner }}
         run: npm run build
       - name: Validate generated data
         run: npm run validate

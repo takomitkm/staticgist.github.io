@@ -74,10 +74,16 @@
 ## 7. Fork 部署步骤
 
 1. Fork 仓库
-2. 改 `site.config.json` 的 `gistOwner`
-3. Actions 标签页启用 GitHub Actions
-4. Settings → Pages → Build and deployment source → GitHub Actions
-5. 手动 Run workflow 或 push 触发
+2. Actions 标签页启用 GitHub Actions
+3. Settings → Pages → Build and deployment source → GitHub Actions
+4. 手动 Run workflow 或 push 触发
+
+**无需改 `gistOwner`**：`gistOwner` 默认 = `__repository_owner__`（哨兵），构建时由 workflow
+注入 `GIST_OWNER=${{ github.repository_owner }}`（仓库归属），fork 后自动跟随 fork 者用户名。
+解析优先级：显式配置 > `GIST_OWNER` 环境变量 > 默认 `yetone`。
+
+> 注意：主仓（takomitkm）自己部署会拉 takomitkm 的 gists（0 篇通过过滤，站点为空）；
+> 这是「fork 无需改配置」的预期副作用，fork 用户不受影响。
 
 （详见 README.md「Fork 部署步骤」。本次已在主仓启用 Pages 并部署。）
 

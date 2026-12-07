@@ -37,13 +37,15 @@ GitHub Pages 上的静态 Gist 博客。通过 GitHub Actions 在**构建时**�
   不是用户提供的个人凭据。
 - 全流程不引用任何 `secrets.*` / `GH_TOKEN` / OAuth / GitHub App。
 
-## Fork 部署步骤（仅 5 步）
+## Fork 部署步骤（仅 4 步）
 
 1. **Fork 仓库**。
-2. **修改 `site.config.json`** 的 `gistOwner` 为你自己的 GitHub 用户名。
-3. **在仓库 `Actions` 标签页启用 GitHub Actions**（fork 默认禁用，需手动开启）。
-4. **`Settings → Pages → Build and deployment source`** 选择 **GitHub Actions**。
-5. **手动执行一次 `Deploy` workflow**（Actions → Deploy → Run workflow），或直接 push 触发。
+2. **在仓库 `Actions` 标签页启用 GitHub Actions**（fork 默认禁用，需手动开启）。
+3. **`Settings → Pages → Build and deployment source`** 选择 **GitHub Actions**。
+4. **手动执行一次 `Deploy` workflow**（Actions → Deploy → Run workflow），或直接 push 触发。
+
+**无需修改任何配置**：`gistOwner` 默认自动跟随仓库归属（`github.repository_owner`），
+fork 后即为你自己的用户名。
 
 完成后站点部署在 `https://<你的用户名>.github.io/<仓库名>/`。
 
@@ -55,13 +57,16 @@ GitHub Pages 上的静态 Gist 博客。通过 GitHub Actions 在**构建时**�
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `gistOwner` | `yetone` | Gist 所有者用户名（**fork 用户只需改这个**） |
+| `gistOwner` | `__repository_owner__` | Gist 所有者。**默认自动跟随仓库归属**（fork 后 = fork 者用户名，无需修改）；也可显式写死某个用户名（如 `yetone`）覆盖 |
 | `gistFilename` | `!.md` | 作为文章正文的文件名 |
 | `postsPerPage` | `20` | 首页分页条数 |
 | `requestConcurrency` | `4` | 正文下载并发数 |
 | `requestTimeoutMs` | `30000` | 单请求超时（毫秒） |
 | `maxAttempts` | `3` | 失败重试次数 |
 | `maxContentBytes` | `1048576` | 单文件内容上限（超过即中止构建，不静默截断） |
+
+`gistOwner` 的解析优先级：`site.config.json` 显式值（非哨兵）> `GIST_OWNER` 环境变量
+（workflow 注入 `${{ github.repository_owner }}`，即仓库归属）> 默认 `yetone`。
 
 ## 本地开发
 
