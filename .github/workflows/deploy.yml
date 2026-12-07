@@ -1,0 +1,67 @@
+name: Deploy
+
+# 触发：
+#   - push 到默认分支（master）时构建部署
+#   - 每天 02:00 UTC（约北京时间 10:00）定期更新 Gist 快照
+#   - 手动触发
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+# 构建阶段获取**公开** Gist，无需任何认证；GITHUB_TOKEN 仅用于 Pages 部署。
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一分支的新运行取消旧的，避免并发部署互相覆盖
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  # 构建：拉取公开 Gist、生成静态数据（dist/）。此阶段**不使用**任何认证 token。
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Build Gist snapshot
+        run: npm run build
+      - name: Validate generated data
+        run: npm run validate
+      - name: Verify artifact contents
+        # 任何缺失都让构建失败，避免把不完整数据发布上线
+        run: |
+          test -f dist/index.html || { echo "dist/index.html missing"; exit 1; }
+          test -f dist/data/gists.json || { echo "dist/data/gists.json missing"; exit 1; }
+          node -e "const d=require('./dist/data/gists.json'); if(!Array.isArray(d.posts)){console.error('posts not array');process.exit(1)}; console.log('verified posts:', d.posts.length);"
+      - name: Configure Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: dist
+          retention-days: 1
+
+  # 部署：仅依赖 build 成功；失败则保留上次部署。
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

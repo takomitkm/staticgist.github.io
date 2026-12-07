@@ -1,0 +1,15 @@
+{
+  "name": "staticgist.github.io",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build a static Gist-powered site with GitHub Actions to eliminate runtime GitHub API requests and avoid rate limits.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-gists.mjs",
+    "validate": "node scripts/validate-gists.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

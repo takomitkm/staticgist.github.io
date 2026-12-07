@@ -1,0 +1,5 @@
+# 构建产物（由 GitHub Actions 生成）
+dist/
+
+# 依赖（无运行时依赖，仅开发工具）
+node_modules/

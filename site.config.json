@@ -1,0 +1,9 @@
+{
+  "gistOwner": "yetone",
+  "gistFilename": "!.md",
+  "postsPerPage": 20,
+  "requestConcurrency": 4,
+  "requestTimeoutMs": 30000,
+  "maxAttempts": 3,
+  "maxContentBytes": 1048576
+}

@@ -15,7 +15,7 @@
     <script type="text/template" id="gist-list-tpl">
       <ul id="gist-list">
         {% for _, gist in gists %}
-        <li class="gist-item" data-id="{{ gist.id }}" data-raw="{{ gist.files[filename].raw_url }}">
+        <li class="gist-item" data-id="{{ gist.id }}">
           <a class="gist-title" href="#/blog/{{ gist.id }}">
             {{ gist.description }}
           </a>
@@ -34,7 +34,7 @@
       </ul>
     </script>
     <script type="text/template" id="gist-detail-tpl">
-      <div data-version="0.1.1" id="gist-container">
+      <div data-version="0.3.0" id="gist-container">
         <h1 class="blog-title"> {{ title }}</h1>
         <div class="blog-content">
           {{ marked(content) }}
@@ -44,10 +44,16 @@
                 <span class="icon">
                   <b class="octicon octicon-gist"></b>
                 </span>
+                {% if file.kind === 'iframe' %}
+                <span class="raw-url">{{ file.filename }}</span>
+                {% else %}
                 <a target="_blank" class="raw-url" href="{{ file.raw_url }}">{{ file.filename }}</a>
+                {% end %}
               </div>
               <div class="file-content">
-                {% if file.src %}
+                {% if file.kind === 'iframe' %}
+                <iframe class="render-view" srcdoc="{{ file.srcdoc }}" sandbox="allow-scripts allow-same-origin"></iframe>
+                {% else if file.kind === 'geojson' %}
                 <iframe class="render-view" src="{{ file.src }}" sandbox="allow-scripts allow-same-origin"></iframe>
                 {% else %}
                 {{ marked('```' + (file.language ? file.language.toLowerCase() : '') + '\n' + file.content + '\n```') }}

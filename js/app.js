@@ -1,36 +1,33 @@
 $(function() {
-  var $D = $(document),
-      $main = $('#main'),
-      username = 'yetone',
-      version = '0.2.3',
+  var $main = $('#main'),
+      // 静态数据在构建时生成（scripts/build-gists.mjs），浏览器端不再请求任何 GitHub REST API。
+      // 相对路径，兼容 https://username.github.io/ 与 https://username.github.io/repository/
+      dataUrl = 'data/gists.json',
       gistListTpl = $('#gist-list-tpl').html(),
       gistDetailTpl = $('#gist-detail-tpl').html(),
       listRender = shani.compile(gistListTpl),
       detailRender = shani.compile(gistDetailTpl),
-      filename = '!.md',
-      routers = [
-        [/^\/blog\/([^\/]*)/, blogDetailHandler],
-        [/^\/$/, homeHandler]
-      ],
+      postsPerPage = 20,
+      // 额外文件渲染：HTML 用 srcdoc iframe（不再依赖已失效的第三方 CDN），
+      // GeoJSON 用 GitHub 渲染服务（render.githubusercontent.com 仍在线，非 REST API）。
       languageOverrides = {
         js: 'javascript',
         html: 'xml'
-      };
+      },
+      posts = [],
+      routers = [
+        [/^\/blog\/([^\/]*)/, blogDetailHandler],
+        [/^\/$/, homeHandler]
+      ];
 
   marked.setOptions({
+    sanitize: true, // 外部 Markdown 文本，防 HTML 注入 / XSS
     highlight: function(code, lang) {
       if (languageOverrides[lang]) lang = languageOverrides[lang];
       return hljs.LANGUAGES[lang] ? hljs.highlight(lang, code).value : code;
     }
   });
 
-  function getPromise(opt) {
-    var promise = $.ajax({
-      url: opt.url,
-      type: opt.type || 'GET'
-    });
-    return promise;
-  }
   function addLoading() {
     removeLoading();
     var $loadingBg = $('<div id="loading-bg"></div>'),
@@ -42,133 +39,142 @@ $(function() {
     $('#loading-bg').remove();
     $('#loading').remove();
   }
-  var CacheService = (function() {
-    function CacheService(prefix, version) {
-      this.prefix = prefix || '';
-      this.version = version || '0.1';
-    }
-    var proto = CacheService.prototype;
-    proto.genKey = function(key) {
-      return this.prefix + ':' + key + ':' + this.version;
-    };
-    proto.get = function(key) {
-      var self = this;
-      key = self.genKey(key);
-      return localStorage.getItem(key);
-    };
-    proto.set = function(key, value) {
-      var self = this;
-      key = self.genKey(key);
-      return localStorage.setItem(key, value);
-    };
-    return CacheService;
-  })();
-  var listCacheService = new CacheService('list', username + gistListTpl.length + version),
-      detailCacheService = new CacheService('detail', username + gistDetailTpl.length + version);
-  function getList(page, cbk) {
-    var cache = listCacheService.get(page),
-        gistsPromise;
-    if (cache) {
-      cbk(cache);
-    } else {
-      addLoading();
-    }
-    gistsPromise = getPromise({
-      url: 'https://api.github.com/users/' + username + '/gists?page=' + page,
-      type: 'GET'
-    });
-    gistsPromise.done(function(jsn) {
-      var html = listRender({
-        gists: jsn.filter(function(item) {
-          return !!item.description && !!item.files[filename] && (item.files[filename].language === 'Markdown');
-        }),
-        filename: filename
-      });
-      listCacheService.set(page, html);
-      cbk(html);
-    });
+  // HTML 属性值转义：srcdoc 里的 <、>、"、& 会破坏属性边界 / 注入
+  function escapeAttr(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
-  function touchSrc(files) {
-    for (var key in files) {
-      if (!files.hasOwnProperty(key)) continue;
-      var file = files[key];
-      switch (file.language) {
-        case 'JSON':
-          if (JSON.parse(file.content).type !== 'FeatureCollection') continue;
-          file.src = 'https://render.githubusercontent.com/view/geojson/?url=' + file.raw_url;
-          break;
-        case 'HTML':
-          file.src = file.raw_url.replace('gist.githubusercontent.com', 'cdn.rawgit.com');
-          break;
-        default:
-          continue;
-      }
-    }
+  // 分页切片：按 postsPerPage 分页，页码从 1 开始
+  function paginate(list, page) {
+    var start = (page - 1) * postsPerPage;
+    return list.slice(start, start + postsPerPage);
   }
-  function getDetail(id, cbk) {
-    var justCache = !cbk,
-        cache,
-        detailPromise;
-    cbk = cbk || function() {};
-    cache = detailCacheService.get(id);
-    if (cache) {
-      cbk(cache);
-    } else if (!justCache) {
-      addLoading();
+  function renderList(page) {
+    var pageNum = parseInt(page, 10) || 1;
+    if (pageNum < 1) pageNum = 1;
+    var pagePosts = paginate(posts, pageNum),
+        html = listRender({
+          // 模板用 description/created_at，静态数据用 title/createdAt，做字段映射
+          gists: pagePosts.map(function(p) {
+            return {
+              id: p.id,
+              description: p.title,
+              created_at: p.createdAt
+            };
+          }),
+          filename: '!.md'
+        });
+    if ($main.html() !== html) {
+      $main.html(html);
     }
-    detailPromise = getPromise({
-      url: 'https://api.github.com/gists/' + id,
-      type: 'GET'
-    });
-    detailPromise.done(function(jsn) {
-      if (!jsn.description || !jsn.files[filename] || (jsn.files[filename].language !== 'Markdown')) {
-        console.log('not a Markdown file!!!');
-        return;
-      }
-      var files = jsn.files,
-          mainFile = files[filename],
-          data,
-          html;
-      delete files[filename];
-      touchSrc(files);
-      data = {
-        title: jsn.description,
-        content: mainFile.content,
-        created_at: jsn.created_at,
-        files: files,
-        html_url: jsn.html_url
+    removeLoading();
+  }
+  // 额外文件展示：HTML 走 srcdoc（自包含，无 CDN）；GeoJSON 走 GitHub 渲染服务；其余走代码块
+  function fileRenderInfo(file) {
+    var lang = (file.language || '').toLowerCase();
+    if (lang === 'html') {
+      return {
+        kind: 'iframe',
+        src: null,
+        srcdoc: file.content || ''
       };
-      html = detailRender(data);
-      detailCacheService.set(id, html);
-      return cbk(html);
-    });
+    }
+    if (lang === 'json') {
+      try {
+        var parsed = JSON.parse(file.content || '');
+        if (parsed && parsed.type === 'FeatureCollection') {
+          return {
+            kind: 'geojson',
+            // 使用仍在线且非 REST API 的渲染服务；rawUrl 由构建时保留
+            src: file.rawUrl ? ('https://render.githubusercontent.com/view/geojson/?url=' + encodeURIComponent(file.rawUrl)) : null,
+            srcdoc: null
+          };
+        }
+      } catch (e) {
+        // 非合法 JSON 或非 FeatureCollection，按代码块渲染
+      }
+    }
+    return {
+      kind: 'code',
+      src: null,
+      srcdoc: null
+    };
   }
-  function cacheAll() {
-    var $gistItemList = $('.gist-item');
-    $gistItemList.each(function(_, item) {
-      var $item = $(item),
-          id = $item.data('id');
-      getDetail(id);
+  function renderDetail(id) {
+    var post = null;
+    for (var i = 0; i < posts.length; i++) {
+      if (posts[i].id === id) { post = posts[i]; break; }
+    }
+    if (!post) {
+      $main.html('<div id="gist-container"><p class="blog-content">文章不存在或已被移除。</p></div>');
+      removeLoading();
+      return;
+    }
+    var files = [];
+    for (var key in post.files) {
+      if (!post.files.hasOwnProperty(key)) continue;
+      var f = post.files[key],
+          info = fileRenderInfo(f);
+      files.push({
+        filename: f.filename,
+        raw_url: f.rawUrl,
+        language: f.language,
+        content: f.content,
+        src: info.src,
+        // srcdoc 值须转义，防止 HTML 内容里的引号/尖括号破坏属性边界
+        srcdoc: info.srcdoc ? escapeAttr(info.srcdoc) : info.srcdoc,
+        kind: info.kind
+      });
+    }
+    var html = detailRender({
+      title: post.title,
+      content: post.content,
+      files: files,
+      html_url: post.htmlUrl,
+      created_at: post.createdAt
     });
+    if ($main.html() !== html) {
+      $main.html(html);
+    }
+    removeLoading();
   }
   function homeHandler(request) {
-    getList(request.params.page || '1', function(html) {
-      if (location.hash !== '') return;
-      if ($main.html() !== html) {
-        $main.html(html);
-      }
-      removeLoading();
-      cacheAll();
-    });
+    if (!posts.length) {
+      addLoading();
+      return;
+    }
+    renderList(request.params.page || '1');
   }
   function blogDetailHandler(request, id) {
-    getDetail(id, function(html) {
-      if (request.path !== location.hash.slice(1)) return;
-      if ($main.html() !== html) {
-        $main.html(html);
-      }
-      removeLoading();
-    });
+    if (!posts.length) {
+      addLoading();
+      return;
+    }
+    renderDetail(id);
   }
-  router(routers);
+  // 启动：拉取静态数据（构建产物），无需认证、无需 token
+  $.ajax({
+    url: dataUrl,
+    type: 'GET',
+    dataType: 'json'
+  }).done(function(data) {
+    if (!data || !Array.isArray(data.posts)) {
+      console.error('gists.json 格式异常: 缺少 posts 数组');
+      $main.html('<div id="gist-container"><p class="blog-content">数据加载失败。</p></div>');
+      return;
+    }
+    posts = data.posts;
+    if (typeof data.postsPerPage === 'number' && data.postsPerPage > 0) {
+      postsPerPage = data.postsPerPage;
+    }
+    // router() 会立即按当前 hash 渲染一次（onHashChange 首次调用），
+    // 并注册 onhashchange 处理后续浏览器前进/后退。
+    router(routers);
+  }).fail(function(xhr, status, err) {
+    console.error('无法加载 ' + dataUrl + ':', status, err);
+    $main.html('<div id="gist-container"><p class="blog-content">数据加载失败，请刷新重试。</p></div>');
+  });
 });
