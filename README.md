@@ -18,3 +18,7 @@ GitHub Pages 上的静态 Gist 博客。通过 GitHub Actions 在**构建时**�
 - 此配置无需任何 Secret / Environment / 自定义变量，fork 不依赖原作者的任何凭据配置。
 - 拉取**公开** Gist 是匿名请求，不需要认证；`GITHUB_TOKEN` 是 Actions 自动提供的
   短期仓库级令牌，仅用于 Pages 部署。
+
+
+## 为什么做这个
+用的便宜梯子GitHub api限制永远没解开过，很不爽
